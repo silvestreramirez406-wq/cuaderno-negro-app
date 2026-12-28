@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0b0c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Cuaderno Negro">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<title>Cuaderno Negro</title>
+<style>
+:root{--bg:#0b0b0c;--panel:#151517;--line:#2a2a2f;--gold:#d4af37;--violet:#3b1f5c;--violet-soft:#211230;--white:#f4f4f4;--muted:#9a9aa3;--text:#e6e6ea}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:16px}
+body{padding-top:env(safe-area-inset-top,0px);padding-bottom:calc(72px + env(safe-area-inset-bottom,0px))}
+h1,h2,h3{font-family:Georgia,"Times New Roman",serif;font-weight:600;margin:0 0 8px;line-height:1.25}
+h1{font-size:24px;color:var(--gold)}
+h2{font-size:19px;color:var(--gold)}
+h3{font-size:16px;color:var(--white)}
+.wrap{padding:18px 16px 24px;max-width:680px;margin:0 auto}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;margin:12px 0}
+.violet{background:var(--violet-soft);border-color:var(--violet)}
+.muted{color:var(--muted);font-size:14px}
+textarea,input{width:100%;background:#0c0c0e;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px;font:inherit}
+textarea{min-height:90px;resize:vertical}
+button{font:inherit;background:var(--gold);color:#0b0b0c;border:0;border-radius:10px;padding:10px 14px;font-weight:600;cursor:pointer}
+button.ghost{background:transparent;color:var(--gold);border:1px solid var(--gold)}
+button.small{padding:6px 10px;font-size:13px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.check{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.check input{width:20px;height:20px;accent-color:var(--gold);flex:0 0 auto}
+.bar{height:8px;background:#0c0c0e;border-radius:99px;overflow:hidden;border:1px solid var(--line);margin-top:8px}
+.bar>div{height:100%;background:var(--gold)}
+.swatches{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.sw{width:28px;height:28px;border-radius:50%;border:2px solid transparent;cursor:pointer}
+.sw.on{border-color:var(--white);box-shadow:0 0 0 2px #0b0b0c inset}
+.entry{border-left:5px solid var(--gold);background:#0c0c0e;padding:10px 12px;border-radius:8px;margin:8px 0}
+.entry .d{font-size:12px;color:var(--muted)}
+.entry p{margin:6px 0 4px;white-space:pre-wrap}
+.alert{border:1px solid var(--gold);background:#17130a;color:var(--gold);padding:10px 12px;border-radius:10px;margin:12px 0}
+nav{position:fixed;left:0;right:0;bottom:0;background:#050506;border-top:1px solid var(--line);display:flex;justify-content:space-around;padding:6px 4px calc(6px + env(safe-area-inset-bottom,0px))}
+nav button{background:none;color:var(--muted);font-size:12px;padding:6px 2px;font-weight:500;flex:1;border-radius:0}
+nav button.on{color:var(--gold)}
+.inline{display:flex;gap:8px}
+.inline input{flex:1}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<nav>
+  <button data-v="inicio">Inicio</button>
+  <button data-v="diag">Diagnóstico</button>
+  <button data-v="plan">Plan</button>
+  <button data-v="rev">Revisión</button>
+  <button data-v="bit">Bitácora</button>
+</nav>
+<script>
+const KEY = "cuadernoNegro.v1";
+const pad = n => String(n).padStart(2, "0");
+const today = () => { const d = new Date(); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); };
+const diffDays = (a, b) => Math.round((new Date(b + "T00:00:00") - new Date(a + "T00:00:00")) / 86400000);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+const COLORS = { dorado: "#d4af37", blanco: "#f4f4f4", violeta: "#6a3fb0", granate: "#7a1f2b", bosque: "#2f5d3a", acero: "#3a5a7a" };
+
+const DEF = {
+  start: null,
+  habits: {
+    1: [{ id: "h1", text: "Levantarme a la misma hora", done: [] }, { id: "h2", text: "Cumplir una tarea al día", done: [] }],
+    2: [{ id: "h3", text: "Cumplir los horarios", done: [] }, { id: "h4", text: "Ejecutar lo que planifiqué", done: [] }, { id: "h5", text: "No negociar con la pereza", done: [] }],
+    3: [{ id: "h6", text: "Más disciplina", done: [] }, { id: "h7", text: "Más responsabilidad", done: [] }, { id: "h8", text: "Más ejecución", done: [] }]
+  },
+  notes: {},
+  view: "inicio"
+};
+
+let S;
+try { S = Object.assign(JSON.parse(JSON.stringify(DEF)), JSON.parse(localStorage.getItem(KEY) || "{}")); }
+catch (e) { S = JSON.parse(JSON.stringify(DEF)); }
+
+const drafts = {};
+const colorSel = {};
+const save = () => localStorage.setItem(KEY, JSON.stringify(S));
+
+const SECTIONS = {
+  donde: { title: "1. ¿Dónde estoy?", sub: "Realidad cruda, sin suavizar.", qs: ["¿Cómo está tu vida hoy (económico, emocional y físico)?", "¿Qué haces todos los días?", "¿Qué finges estar haciendo?", "¿Qué estás posponiendo?"] },
+  debe: { title: "2. ¿Dónde debería estar?", sub: "El nivel de vida que sabes que mereces.", qs: ["¿Cuánto deberías ganar?", "¿Cómo debería ser tu rutina?", "¿En quién deberías haberte convertido a estas alturas?", "¿Qué nivel de disciplina sabes que deberías tener?"] },
+  paso: { title: "3. ¿Qué pasó? ¿Qué te distrajo?", sub: "Sin culpar a nadie.", qs: ["¿Qué decisiones te trajeron hasta aquí?", "¿Qué patrones repites?", "¿Dónde te saboteaste?", "¿Dónde fuiste débil?", "¿Qué dejaste de hacer?"] }
+};
+const REVIEW = ["¿Qué hice que me acerca a la vida que quiero?", "¿Dónde fui débil?", "¿Qué voy a ajustar mañana?"];
+const MONTHS = {
+  1: { name: "Mes 1 · Corte y limpieza", obj: "Dejar de sabotearte. Eliminar lo que te hunde.", notes: [["deja", "Lo que dejo de hacer"]] },
+  2: { name: "Mes 2 · Construcción", obj: "Ser alguien en quien puedas confiar. Crear un patrón.", notes: [["rutina", "Rutina básica (mañana y noche)"]] },
+  3: { name: "Mes 3 · Expansión", obj: "Elevar tu nivel de vida. Crecimiento real.", notes: [["dinero", "Meta de dinero"], ["productividad", "Meta de productividad"], ["evolucion", "Meta de evolución personal"]] }
+};
+
+function noteBlock(k, label) {
+  const list = (S.notes[k] || []).map((e, i) => ({ e, i })).reverse();
+  const sel = colorSel[k] || "dorado";
+  const sw = Object.entries(COLORS).map(([name, hex]) =>
+    `<span class="sw${name === sel ? " on" : ""}" style="background:${hex}" data-a="color" data-k="${k}" data-c="${name}" title="${name}"></span>`).join("");
+  const entries = list.map(({ e, i }) =>
+    `<div class="entry" style="border-left-color:${COLORS[e.c] || COLORS.dorado}"><div class="d">${e.d}</div><p>${esc(e.t)}</p><button class="ghost small" data-a="del" data-k="${k}" data-i="${i}">Borrar</button></div>`).join("");
+  return `<div class="card"><h3>${label}</h3>
+    <textarea data-dk="${k}" placeholder="Escribe con honestidad...">${esc(drafts[k] || "")}</textarea>
+    <div class="swatches">${sw}</div>
+    <div class="row"><button data-a="save" data-k="${k}">Guardar</button></div>${entries}</div>`;
+}
+
+function lastDate(keys) {
+  let last = null;
+  keys.forEach(k => (S.notes[k] || []).forEach(e => { if (!last || e.d > last) last = e.d; }));
+  return last;
+}
+function reviewAlert() {
+  const last = lastDate(REVIEW.map((_, i) => "rev." + i));
+  if (!last) return `<div class="alert">Tu primera revisión de 15 días está pendiente. Ve a Revisión.</div>`;
+  const left = 15 - diffDays(last, today());
+  return left <= 0 ? `<div class="alert">Toca tu revisión de 15 días.</div>`
+                   : `<div class="card muted">Próxima revisión en ${left} día(s).</div>`;
+}
+function progress(m, d) {
+  const startDay = (m - 1) * 30;
+  const dayInMonth = Math.min(30, d - startDay + 1);
+  const hs = S.habits[m];
+  let done = 0;
+  hs.forEach(h => h.done.forEach(date => {
+    const x = diffDays(S.start, date);
+    if (x >= startDay && x < startDay + 30) done++;
+  }));
+  const total = hs.length * dayInMonth;
+  return total ? Math.min(100, Math.round(done / total * 100)) : 0;
+}
+
+function vInicio() {
+  if (!S.start) return `<h1>Cuaderno Negro</h1><p class="muted">Tu método de 3 meses con revisión cada 15 días.</p>
+    <div class="card"><h2>Empieza</h2><p class="muted">Al iniciar se marca el día 1 de tu plan. Hazlo cuando estés listo para comprometerte.</p>
+    <button data-a="start">Iniciar plan de 3 meses</button></div>`;
+  const d = diffDays(S.start, today());
+  if (d >= 90) return `<h1>Plan completado</h1><div class="alert">Han pasado 90 días. Haz tu revisión y decide el siguiente plan.</div>
+    <button data-v="rev">Ir a revisión</button>`;
+  const m = Math.floor(d / 30) + 1;
+  const info = MONTHS[m];
+  const t = today();
+  const checks = S.habits[m].map(h =>
+    `<label class="check"><input type="checkbox" data-a="check" data-m="${m}" data-h="${h.id}" ${h.done.includes(t) ? "checked" : ""}><span>${esc(h.text)}</span></label>`).join("");
+  const pct = progress(m, d);
+  return `<h1>${info.name}</h1><p class="muted">${info.obj}</p>
+    <div class="card"><div class="muted">Avance del mes: ${pct}%</div><div class="bar"><div style="width:${pct}%"></div></div></div>
+    <div class="card"><h2>Hoy</h2>${checks}</div>${reviewAlert()}`;
+}
+
+function vDiag() {
+  let out = `<h1>Diagnóstico</h1><p class="muted">Escribe sin suavizar. Cada respuesta guardada queda con su fecha.</p>`;
+  for (const [sec, data] of Object.entries(SECTIONS)) {
+    out += `<h2>${data.title}</h2><p class="muted">${data.sub}</p>`;
+    data.qs.forEach((q, i) => { out += noteBlock(`${sec}.${i}`, q); });
+  }
+  return out;
+}
+
+function vPlan() {
+  let out = `<h1>Plan de 3 meses</h1>`;
+  for (const m of [1, 2, 3]) {
+    const info = MONTHS[m];
+    const habits = S.habits[m].map(h => `<div class="check"><span>${esc(h.text)}</span></div>`).join("");
+    out += `<div class="card violet"><h2>${info.name}</h2><p class="muted">${info.obj}</p>${habits}
+      <div class="inline" style="margin-top:10px"><input data-dk="new${m}" placeholder="Nuevo hábito" value="${esc(drafts["new" + m] || "")}"><button class="small" data-a="addh" data-m="${m}">Agregar</button></div></div>`;
+    info.notes.forEach(([key, label]) => { out += noteBlock(`m${m}.${key}`, label); });
+  }
+  return out;
+}
+
+function vRev() {
+  let out = `<h1>Revisión cada 15 días</h1>${reviewAlert()}`;
+  REVIEW.forEach((q, i) => { out += noteBlock(`rev.${i}`, q); });
+  return out;
+}
+
+function vBit() {
+  return `<h1>Bitácora</h1><p class="muted">Una nota rápida del día, cuando la necesites.</p>${noteBlock("bit", "Nota del día")}`;
+}
+
+const VIEWS = { inicio: vInicio, diag: vDiag, plan: vPlan, rev: vRev, bit: vBit };
+
+function render() {
+  document.getElementById("app").innerHTML = `<div class="wrap">${VIEWS[S.view]()}</div>`;
+  document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.v === S.view));
+}
+
+document.addEventListener("input", e => {
+  const k = e.target.dataset.dk;
+  if (k !== undefined) drafts[k] = e.target.value;
+});
+
+document.addEventListener("click", e => {
+  const el = e.target.closest("[data-a],[data-v]");
+  if (!el) return;
+  if (el.dataset.v) { S.view = el.dataset.v; save(); render(); window.scrollTo(0, 0); return; }
+  const a = el.dataset.a, k = el.dataset.k;
+  if (a === "start") S.start = today();
+  else if (a === "check") {
+    const h = S.habits[el.dataset.m].find(x => x.id === el.dataset.h);
+    const t = today();
+    if (h) h.done = h.done.includes(t) ? h.done.filter(x => x !== t) : [...h.done, t];
+  }
+  else if (a === "color") colorSel[k] = el.dataset.c;
+  else if (a === "save") {
+    const t = (drafts[k] || "").trim();
+    if (!t) return;
+    (S.notes[k] = S.notes[k] || []).push({ d: today(), t, c: colorSel[k] || "dorado" });
+    drafts[k] = "";
+  }
+  else if (a === "del") S.notes[k].splice(Number(el.dataset.i), 1);
+  else if (a === "addh") {
+    const txt = (drafts["new" + el.dataset.m] || "").trim();
+    if (!txt) return;
+    S.habits[el.dataset.m].push({ id: "h" + Date.now(), text: txt, done: [] });
+    drafts["new" + el.dataset.m] = "";
+  }
+  save();
+  render();
+});
+
+render();
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+</script>
+</body>
+</html>

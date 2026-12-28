@@ -1,0 +1,19 @@
+{
+  "id": "./",
+  "name": "Cuaderno Negro",
+  "short_name": "Cuaderno Negro",
+  "description": "Tu método de 3 meses con revisión cada 15 días.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0b0b0c",
+  "theme_color": "#0b0b0c",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
